@@ -230,6 +230,7 @@ dependencies = [
  "csv",
  "printpdf",
  "serde",
+ "smallvec",
  "ttf-parser",
  "wasm-bindgen",
 ]
