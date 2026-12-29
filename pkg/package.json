@@ -1,0 +1,15 @@
+{
+  "name": "contact_generator",
+  "type": "module",
+  "version": "0.1.0",
+  "files": [
+    "contact_generator_bg.wasm",
+    "contact_generator.js",
+    "contact_generator.d.ts"
+  ],
+  "main": "contact_generator.js",
+  "types": "contact_generator.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

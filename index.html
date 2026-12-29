@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notfallkontaktlisten</title>
+  <style>
+    :root {
+      --bg: #f4f5f7;
+      --card: #ffffff;
+      --border: #d0d7de;
+      --primary: #0969da;
+      --primary-hover: #0757b8;
+      --text: #1f2328;
+      --muted: #656d76;
+      --error-bg: #ffebe9;
+      --error-text: #cf222e;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+    header span {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      padding: 20px;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    @media (max-width: 850px) {
+      main { grid-template-columns: 1fr; overflow-y: auto; }
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 6px;
+      padding: 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: #eef6ff;
+      color: var(--primary);
+    }
+
+    textarea {
+      flex: 1;
+      width: 100%;
+      resize: none;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.45;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .status {
+      font-size: 0.82rem;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: #f6f8fa;
+      color: var(--muted);
+    }
+    .status.error {
+      background: var(--error-bg);
+      color: var(--error-text);
+    }
+
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .btn {
+      display: inline-block;
+      background: var(--primary);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 500;
+      font-size: 0.9rem;
+      padding: 8px 16px;
+      border-radius: 6px;
+      transition: background 0.15s;
+    }
+    .btn:hover { background: var(--primary-hover); }
+    .btn.disabled {
+      pointer-events: none;
+      opacity: 0.5;
+    }
+
+    iframe {
+      flex: 1;
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #525659;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Notfallkontaktliste (Visitenkartenformat 85 × 55 mm)</h1>
+  </header>
+
+  <main>
+    <!-- Left Panel: CSV Input -->
+    <section class="panel">
+      <div class="dropzone" id="dropzone">
+        <strong>Drag & Drop eine .csv Datei</strong> oder klicke zum hochladen
+        <input type="file" id="fileInput" accept=".csv,text/csv" hidden />
+      </div>
+
+      <textarea id="csvInput" spellcheck="false"></textarea>
+    </section>
+
+    <!-- Right Panel: Live PDF Preview -->
+    <section class="panel">
+      <div class="toolbar">
+        <strong>PDF Vorschau</strong>
+        <a id="downloadBtn" class="btn disabled" download="business_card.pdf">PDF herunterladen</a>
+      </div>
+      <iframe id="pdfPreview" title="Business Card PDF Preview"></iframe>
+    </section>
+  </main>
+
+  <script type="module">
+    // IMPORTANT: Replace 'business_card_gen' with your actual crate name in Cargo.toml (with hyphens replaced by underscores)
+    import init, { generate_card_pdf } from './pkg/contact_generator.js';
+
+    const SAMPLE_CSV = `name,address,phone
+Lukas Weber,"Torstr. 45, 10119 Berlin",030 2849102
+Hannah Schneider,"Kastanienallee 18, 10435 Berlin",0172 4829104
+Maximilian Hoffmann,"Friedrichstr. 112, 10117 Berlin",030 9182736
+Sophie Becker,"Bergmannstr. 88, 10961 Berlin",0151 7382910
+Jonas Wagner,"Kantstr. 54, 10627 Berlin",030 3491820
+Elena Richter,"Schönhauser Allee 73, 10437 Berlin",0176 8291043
+Felix Schäfer,"Oranienstr. 164, 10969 Berlin",030 6129485
+Laura Koch,"Uhlandstr. 29, 10719 Berlin",0160 9384712`;
+
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const csvInput = document.getElementById('csvInput');
+    const statusBar = document.getElementById('statusBar');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const pdfPreview = document.getElementById('pdfPreview');
+
+    let currentBlobUrl = null;
+    let wasmReady = false;
+
+    function renderPdf(csvText) {
+      if (!wasmReady) return;
+
+      try {
+        const pdfBytes = generate_card_pdf(csvText);
+        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+
+        if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
+        currentBlobUrl = URL.createObjectURL(blob);
+
+        pdfPreview.src = currentBlobUrl;
+        downloadBtn.href = currentBlobUrl;
+        downloadBtn.classList.remove('disabled');
+
+        const lineCount = Math.max(0, csvText.trim().split('\n').length - 1);
+        const pages = Math.max(1, Math.ceil(lineCount / 22));
+        statusBar.className = 'status';
+        statusBar.textContent = `Ready — ${lineCount} contacts across ${pages} card side(s).`;
+      } catch (err) {
+        statusBar.className = 'status error';
+        statusBar.textContent = `CSV Parse Error: ${err}`;
+        downloadBtn.classList.add('disabled');
+      }
+    }
+
+    // Initialize WASM
+    init()
+      .then(() => {
+        wasmReady = true;
+        csvInput.value = SAMPLE_CSV;
+        renderPdf(SAMPLE_CSV);
+      })
+      .catch((err) => {
+        statusBar.className = 'status error';
+        statusBar.textContent = `Failed to load WASM module: ${err}`;
+      });
+
+    // Live typing updates
+    csvInput.addEventListener('input', () => renderPdf(csvInput.value));
+
+    // File input & Drag-and-Drop handlers
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) {
+        const text = await e.dataTransfer.files[0].text();
+        csvInput.value = text;
+        renderPdf(text);
+      }
+    });
+    fileInput.addEventListener('change', async (e) => {
+      if (e.target.files.length) {
+        const text = await e.target.files[0].text();
+        csvInput.value = text;
+        renderPdf(text);
+      }
+    });
+  </script>
+</body>
+</html>
